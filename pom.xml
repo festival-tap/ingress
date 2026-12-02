@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- FILE: pom.xml -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
@@ -26,20 +25,21 @@
         <junit.jupiter.version>5.11.4</junit.jupiter.version>
         <assertj.version>3.27.3</assertj.version>
         <festivaltap.ports.version>1.0.0</festivaltap.ports.version>
+        <festivaltap.api-contract.version>1.0.0</festivaltap.api-contract.version>
         <festivaltap.ingress.version>1.0.0</festivaltap.ingress.version>
         <aws.lambda.core.version>1.2.3</aws.lambda.core.version>
         <aws.lambda.events.version>3.15.0</aws.lambda.events.version>
         <maven.deploy.skip>true</maven.deploy.skip>
     </properties>
 
-    <!--
-        GitHub Packages Maven URLs must be OWNER/REPOSITORY.
-        ingress depends on festival-tap/ports and never on festival-tap/core.
-    -->
     <repositories>
         <repository>
             <id>github-festival-tap-ports</id>
             <url>https://maven.pkg.github.com/festival-tap/ports</url>
+        </repository>
+        <repository>
+            <id>github-festival-tap-api-contract</id>
+            <url>https://maven.pkg.github.com/festival-tap/api-contract</url>
         </repository>
     </repositories>
 
@@ -62,6 +62,11 @@
                 <groupId>com.festivaltap</groupId>
                 <artifactId>ports</artifactId>
                 <version>${festivaltap.ports.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.festivaltap</groupId>
+                <artifactId>api-contract</artifactId>
+                <version>${festivaltap.api-contract.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.festivaltap</groupId>
