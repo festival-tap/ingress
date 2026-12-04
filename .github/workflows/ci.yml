@@ -101,4 +101,4 @@ jobs:
       # 2. Publish ingress-jdk (with tests jar) and ingress-aws to GitHub Packages on push to main
       - name: Publish ingress to GitHub Packages
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: mvn -B -s "${MAVEN_SETTINGS}" deploy -Dmaven.deploy.skip=false -DskipTests
+        run: mvn -B -s "${MAVEN_SETTINGS}" -pl jdk,aws deploy -DskipTests
