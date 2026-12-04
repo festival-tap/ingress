@@ -24,9 +24,8 @@
 #        via `mvn -B -s "${MAVEN_SETTINGS}" deploy -Dmaven.deploy.skip=false -DskipTests`
 #        to GitHub Packages (`https://maven.pkg.github.com/festival-tap/ingress`)
 #        while skipping the root aggregator POM.
-# - Permissions: Requires `contents: read` and `packages: write` (or write on
-#   `main` push), plus workflow write permissions for `GITHUB_TOKEN` when
-#   publishing packages.
+# - Permissions: Requires `contents: read` and `packages: write`, plus workflow
+#   write permissions when publishing packages.
 # ==============================================================================
 
 name: Ingress Build & Verification
@@ -43,7 +42,7 @@ concurrency:
 
 permissions:
   contents: read
-  packages: read
+  packages: write
 
 env:
   MAVEN_SETTINGS: /tmp/settings.xml
@@ -53,9 +52,6 @@ jobs:
   build-and-test:
     name: Verify & Publish Ingress (JDK 24)
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'write' || 'read' }}
 
     steps:
       - name: Checkout repository
