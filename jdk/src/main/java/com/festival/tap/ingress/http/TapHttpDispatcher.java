@@ -30,21 +30,145 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Transport-neutral HTTP/REST dispatcher translating {@code /api/v1/dispenser} requests
- * into inbound port commands and mapping boundary DTOs and {@link FestivalException}
- * categories into {@code com.festivaltap.contract.dto} wire responses.
+ * Transport-neutral HTTP dispatcher translating {@code /api/v1/dispenser} requests into
+ * {@code festival-tap/ports} commands and mapping boundary DTOs and {@link FestivalException}
+ * failures into {@code com.festivaltap.contract.dto} wire responses.
+ *
+ * <p><strong>Essence:</strong> Acts as the core translation boundary of
+ * {@code festival-tap/ingress}—bridging external HTTP/JSON wire contracts
+ * ({@code festival-tap/api-contract}) with inner Java use cases and boundary DTOs
+ * ({@code festival-tap/ports}) without framework coupling or domain leakage.</p>
+ *
+ * <h2>API-Contract &amp; Ports Mapping</h2>
+ * <p>Because {@code festival-tap/ports} models transport-neutral commands, boundary DTOs, and
+ * error categories while {@code festival-tap/api-contract} defines external JSON schemas and HTTP
+ * status codes, mapping is asymmetric and domain-guided rather than a raw 1-to-1 copy:</p>
+ * <ul>
+ *   <li><strong>Create Dispenser ({@code POST /api/v1/dispenser}):</strong> Parses
+ *       {@link ApiCreateDispenserRequest} and maps {@code flow_volume} to
+ *       {@link CreateTapCommand}, returning HTTP {@code 201} with {@link ApiDispenser} projected
+ *       from {@link TapDto} (with unmodeled wire fields such as status, timestamps, and spend
+ *       set to {@code null}).</li>
+ *   <li><strong>List Dispensers ({@code GET /api/v1/dispenser}):</strong> Queries
+ *       {@link TapListUseCase#findAll()} and projects each {@link TapDto} into an
+ *       {@link ApiDispenser} JSON array with HTTP {@code 200}.</li>
+ *   <li><strong>Change Status ({@code PUT /api/v1/dispenser/{id}/status}):</strong> Parses
+ *       {@link ApiStatusChangeRequest}, extracts {@code {id}} from the URL path, converts
+ *       {@code updated_at} to {@link Instant}, generates a UUID {@code eventId}, invokes
+ *       {@link TapEventIngressUseCase#registerTapState(TapEventCommand)}, and returns HTTP
+ *       {@code 204} with no body.</li>
+ *   <li><strong>Fetch Spending ({@code GET /api/v1/dispenser/{id}/spending}):</strong> Wraps
+ *       {@code {id}} in {@link FetchUsageReportCommand}, reads {@link TapUsageReportDto} and its
+ *       {@link PourSessionDto} entries, computes per-session spend from elapsed seconds
+ *       (using {@code closedAt} or {@code snapshotAt} for open sessions), {@code tapFlowVolume},
+ *       and {@code beerPrice}, maps each session to an {@link ApiUsageLine} with UTC
+ *       {@link OffsetDateTime} bounds, sums line spend into {@link ApiSpendingResponse#amount()},
+ *       and returns HTTP {@code 200}.</li>
+ *   <li><strong>Errors ({@link FestivalException} &amp; Parse/Routing Errors):</strong> Maps
+ *       {@link PortErrorCategory} to HTTP status codes ({@code INVALID_INPUT} &rarr; {@code 400},
+ *       {@code NOT_FOUND} &rarr; {@code 404}, {@code CONFLICT} &rarr; {@code 409},
+ *       {@code INTERNAL_ERROR} &rarr; {@code 500}), maps {@link IllegalArgumentException} and
+ *       {@link java.time.format.DateTimeParseException} to {@code 400}
+ *       ({@code "INVALID_TAP_COMMAND"}), maps unmatched routes to {@code 404}
+ *       ({@code "NOT_FOUND"}), and serializes {@link ApiErrorResponse}.</li>
+ * </ul>
+ *
+ * <h2>Public Types &amp; Methods</h2>
+ * <ul>
+ *   <li>{@link TapHttpDispatcher#TapHttpDispatcher(TapCreationUseCase, TapListUseCase, TapEventIngressUseCase, TapUsageReportFetchingUseCase)}
+ *       — Constructs the dispatcher from the four inbound use cases.</li>
+ *   <li>{@link TapHttpDispatcher#dispatch(HttpRequest)} — Routes and executes an inbound
+ *       {@link HttpRequest}, returning a {@link HttpResponse}.</li>
+ *   <li>{@link HttpRequest} — Immutable wire request holder carrying HTTP method, path, and
+ *       raw body.</li>
+ *   <li>{@link HttpResponse} — Immutable wire response holder with
+ *       {@link HttpResponse#json(int, String)} and {@link HttpResponse#noContent()}
+ *       factories.</li>
+ * </ul>
+ *
+ * <h2>Usage Examples</h2>
+ * <pre>{@code
+ * TapHttpDispatcher dispatcher = new TapHttpDispatcher(
+ *         createTapUseCase,
+ *         listTapsUseCase,
+ *         tapEventUseCase,
+ *         usageReportUseCase
+ * );
+ *
+ * // 1. Create a dispenser
+ * TapHttpDispatcher.HttpResponse created = dispatcher.dispatch(
+ *         new TapHttpDispatcher.HttpRequest(
+ *                 "POST",
+ *                 "/api/v1/dispenser",
+ *                 "{\"flow_volume\":0.5}"
+ *         )
+ * );
+ *
+ * // 2. Transition tap state to open (returns 204 No Content)
+ * TapHttpDispatcher.HttpResponse opened = dispatcher.dispatch(
+ *         new TapHttpDispatcher.HttpRequest(
+ *                 "PUT",
+ *                 "/api/v1/dispenser/tap-1/status",
+ *                 "{\"status\":\"open\",\"updated_at\":\"2026-12-02T09:00:00Z\"}"
+ *         )
+ * );
+ *
+ * // 3. Fetch spending summary
+ * TapHttpDispatcher.HttpResponse spending = dispatcher.dispatch(
+ *         new TapHttpDispatcher.HttpRequest(
+ *                 "GET",
+ *                 "/api/v1/dispenser/tap-1/spending",
+ *                 null
+ *         )
+ * );
+ * }</pre>
+ *
+ * @see JsonCodec
+ * @see CreateTapCommand
+ * @see TapEventCommand
+ * @see FetchUsageReportCommand
+ * @see TapDto
+ * @see TapUsageReportDto
+ * @see PourSessionDto
+ * @see FestivalException
  */
 public final class TapHttpDispatcher {
 
+    /**
+     * Immutable transport-neutral HTTP request passed to {@link #dispatch(HttpRequest)}.
+     *
+     * @param method HTTP verb such as {@code "GET"}, {@code "POST"}, or {@code "PUT"}
+     * @param path   request path, optionally including a query string
+     * @param body   raw JSON payload or {@code null} when no body is supplied
+     */
     public record HttpRequest(String method, String path, String body) {
     }
 
+    /**
+     * Immutable transport-neutral HTTP response returned by {@link #dispatch(HttpRequest)}.
+     *
+     * @param statusCode  HTTP status code
+     * @param contentType response media type (such as {@code "application/json"}), or {@code null}
+     * @param body        serialized response body (empty string for bodyless responses)
+     */
     public record HttpResponse(int statusCode, String contentType, String body) {
 
+        /**
+         * Creates a JSON response with {@code Content-Type: application/json}.
+         *
+         * @param statusCode HTTP status code
+         * @param jsonBody   serialized JSON payload
+         * @return configured {@link HttpResponse}
+         */
         public static HttpResponse json(int statusCode, String jsonBody) {
             return new HttpResponse(statusCode, "application/json", jsonBody);
         }
 
+        /**
+         * Creates an HTTP {@code 204 No Content} response with an empty body.
+         *
+         * @return {@code 204} {@link HttpResponse}
+         */
         public static HttpResponse noContent() {
             return new HttpResponse(204, null, "");
         }
@@ -55,6 +179,15 @@ public final class TapHttpDispatcher {
     private final TapEventIngressUseCase tapEventUseCase;
     private final TapUsageReportFetchingUseCase usageReportUseCase;
 
+    /**
+     * Creates a {@link TapHttpDispatcher} bound to the inbound use cases of
+     * {@code festival-tap/ports}.
+     *
+     * @param createTapUseCase   use case for registering new tap dispensers; never {@code null}
+     * @param listTapsUseCase     use case for listing registered tap dispensers; never {@code null}
+     * @param tapEventUseCase    use case for recording tap lifecycle state changes; never {@code null}
+     * @param usageReportUseCase use case for fetching tap usage and session reports; never {@code null}
+     */
     public TapHttpDispatcher(
             TapCreationUseCase createTapUseCase,
             TapListUseCase listTapsUseCase,
@@ -66,6 +199,14 @@ public final class TapHttpDispatcher {
         this.usageReportUseCase = Objects.requireNonNull(usageReportUseCase, "usageReportUseCase must not be null");
     }
 
+    /**
+     * Dispatches an incoming {@link HttpRequest} to the matching {@code /api/v1/dispenser}
+     * operation, translates wire payloads and port results, and maps exceptions into wire error
+     * responses.
+     *
+     * @param request inbound HTTP request; must not be {@code null}
+     * @return resulting {@link HttpResponse} with HTTP status, content type, and serialized body
+     */
     public HttpResponse dispatch(HttpRequest request) {
         String method = request.method() == null ? "" : request.method().toUpperCase();
         String rawPath = stripQuery(request.path());

@@ -1,7 +1,3 @@
-
-<!-- ====================================================================== -->
-<!-- FILE: aws/pom.xml                                                      -->
-<!-- ====================================================================== -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
@@ -19,7 +15,7 @@
     <packaging>jar</packaging>
 
     <name>Festival Tap - Ingress AWS</name>
-    <description>AWS Lambda / API Gateway realization of festival-tap/ingress verified against the portable ingress TCK.</description>
+    <description>AWS Lambda / API Gateway ingress realization for festival-tap.</description>
 
     <properties>
         <maven.deploy.skip>false</maven.deploy.skip>
@@ -28,18 +24,15 @@
     <dependencies>
         <dependency>
             <groupId>com.festivaltap</groupId>
+            <artifactId>ingress-jdk</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.festivaltap</groupId>
             <artifactId>ports</artifactId>
         </dependency>
         <dependency>
             <groupId>com.festivaltap</groupId>
-            <artifactId>ingress-jdk</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.festivaltap</groupId>
-            <artifactId>ingress-jdk</artifactId>
-            <classifier>tests</classifier>
-            <type>test-jar</type>
-            <scope>test</scope>
+            <artifactId>api-contract</artifactId>
         </dependency>
         <dependency>
             <groupId>com.amazonaws</groupId>
@@ -48,6 +41,13 @@
         <dependency>
             <groupId>com.amazonaws</groupId>
             <artifactId>aws-lambda-java-events</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.festivaltap</groupId>
+            <artifactId>ingress-jdk</artifactId>
+            <classifier>tests</classifier>
+            <type>test-jar</type>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
@@ -63,6 +63,30 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <fork>true</fork>
+                    <compilerArgs>
+                        <arg>--patch-module</arg>
+                        <arg>com.festivaltap.ingress.jdk=${project.parent.basedir}/jdk/target/ingress-jdk-1.0.0-tests.jar</arg>
+                        <arg>--add-reads</arg>
+                        <arg>com.festivaltap.ingress.aws=com.festivaltap.ingress.jdk</arg>
+                        <arg>--add-exports</arg>
+                        <arg>com.festivaltap.ingress.jdk/com.festival.tap.ingress.aws.contract=com.festivaltap.ingress.aws</arg>
+                    </compilerArgs>
+                </configuration>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>--patch-module com.festivaltap.ingress.jdk=${project.parent.basedir}/jdk/target/ingress-jdk-1.0.0-tests.jar --add-reads com.festivaltap.ingress.aws=com.festivaltap.ingress.jdk --add-exports com.festivaltap.ingress.jdk/com.festival.tap.ingress.aws.contract=com.festivaltap.ingress.aws</argLine>
+                </configuration>
+            </plugin>
+
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>

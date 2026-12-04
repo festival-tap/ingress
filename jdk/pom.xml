@@ -62,7 +62,7 @@
                         </goals>
                         <configuration>
                             <includes>
-                                <include>com/festival/tap/ingress/tck/**</include>
+                                <include>com/festival/tap/ingress/aws/contract/**</include>
                             </includes>
                         </configuration>
                     </execution>
