@@ -21,7 +21,7 @@
 # - Pushes to `main`:
 #     1. Verifies and builds the reactor (`mvn -B -U -s "${MAVEN_SETTINGS}" clean verify`).
 #     2. Deploys `ingress-jdk` (including its `tests` jar) and `ingress-aws`
-#        via `mvn -B -s "${MAVEN_SETTINGS}" deploy -Dmaven.deploy.skip=false -DskipTests`
+#        via `mvn -B -s "${MAVEN_SETTINGS}" -pl jdk,aws deploy -DskipTests`
 #        to GitHub Packages (`https://maven.pkg.github.com/festival-tap/ingress`)
 #        while skipping the root aggregator POM.
 # - Permissions: Requires `contents: read` and `packages: write`, plus workflow
