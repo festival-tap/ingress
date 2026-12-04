@@ -18,6 +18,7 @@
     <description>AWS Lambda / API Gateway ingress realization for festival-tap.</description>
 
     <properties>
+        <maven.deploy.skip>false</maven.deploy.skip>
     </properties>
 
     <dependencies>

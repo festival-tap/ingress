@@ -18,6 +18,7 @@
     <description>Pure-JDK REST ingress contracts, shared HTTP dispatcher/JSON codec, portable TCK suites, and jdk.httpserver realization without AWS dependencies.</description>
 
     <properties>
+        <maven.deploy.skip>false</maven.deploy.skip>
     </properties>
 
     <dependencies>
