@@ -1,4 +1,35 @@
-name: CI — Ingress Build & Verification
+# ==============================================================================
+# SPEC (Source of Truth):
+# - Workflow: Ingress Build, Verification & GitHub Packages Publisher
+#   (`festival-tap/ingress`).
+# - Repository & Modules: Multi-module Maven reactor at
+#   `https://github.com/festival-tap/ingress` building `com.festivaltap:ingress`
+#   (version `1.0.0`, Java 24) with `ingress-jdk` (JPMS module
+#   `com.festivaltap.ingress.jdk`, including `tests` test-jar) and
+#   `ingress-aws` (JPMS module `com.festivaltap.ingress.aws`).
+# - Triggers: Runs on every `push` or `pull_request` targeting `main`.
+# - Runtime & Build: Runs on `ubuntu-latest` with Eclipse Temurin JDK 24 and
+#   Maven dependency caching (`actions/setup-java@v5`), plus HTTP wagon retry
+#   settings via `MAVEN_OPTS`.
+# - Credentials & Distribution: Generates `${MAVEN_SETTINGS}` (`/tmp/settings.xml`)
+#   with `<server>` entries for `github`, `github-festival-tap-ports`, and
+#   `github-festival-tap-api-contract` using `${GITHUB_ACTOR}` and
+#   `${PACKAGES_TOKEN}` (`secrets.GH_PACKAGES_TOKEN` or `secrets.GITHUB_TOKEN`).
+# - Pull Requests: Runs `mvn -B -U -s "${MAVEN_SETTINGS}" clean verify` to
+#   compile JPMS modules, enforce boundary/release/Java 24 rules, and run TCK
+#   tests without publishing to GitHub Packages.
+# - Pushes to `main`:
+#     1. Verifies and builds the reactor (`mvn -B -U -s "${MAVEN_SETTINGS}" clean verify`).
+#     2. Deploys `ingress-jdk` (including its `tests` jar) and `ingress-aws`
+#        via `mvn -B -s "${MAVEN_SETTINGS}" deploy -Dmaven.deploy.skip=false -DskipTests`
+#        to GitHub Packages (`https://maven.pkg.github.com/festival-tap/ingress`)
+#        while skipping the root aggregator POM.
+# - Permissions: Requires `contents: read` and `packages: write` (or write on
+#   `main` push), plus workflow write permissions for `GITHUB_TOKEN` when
+#   publishing packages.
+# ==============================================================================
+
+name: Ingress Build & Verification
 
 on:
   push:
@@ -15,60 +46,63 @@ permissions:
   packages: read
 
 env:
-  MAVEN_OPTS: -Dmaven.repo.local=${{ github.workspace }}/.m2/repository
-  MAVEN_SETTINGS: ${{ github.workspace }}/.github/maven-settings.xml
+  MAVEN_SETTINGS: /tmp/settings.xml
+  MAVEN_OPTS: "-Dmaven.wagon.http.retryHandler.count=5 -Dmaven.wagon.http.retryHandler.requestSentEnabled=true"
 
 jobs:
-  build-and-verify:
-    name: Build, Enforce Boundaries & Verify (JDK 24)
+  build-and-test:
+    name: Verify & Publish Ingress (JDK 24)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'write' || 'read' }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Set up JDK 24 (Temurin)
+      - name: Set up JDK 24
         uses: actions/setup-java@v5
         with:
           java-version: '24'
           distribution: 'temurin'
+          cache: 'maven'
 
       - name: Configure Maven settings for GitHub Packages
         env:
           GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$(dirname "${MAVEN_SETTINGS}")"
-          cat << 'SETTINGS_EOF' > "${MAVEN_SETTINGS}"
-          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
-                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                    xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0
-                                        https://maven.apache.org/xsd/settings-1.0.0.xsd">
+          cat << EOF > "${MAVEN_SETTINGS}"
+          <settings>
             <servers>
               <server>
                 <id>github</id>
-                <username>${env.GITHUB_ACTOR}</username>
-                <password>${env.GITHUB_TOKEN}</password>
+                <username>${GITHUB_ACTOR}</username>
+                <password>${PACKAGES_TOKEN}</password>
               </server>
               <server>
                 <id>github-festival-tap-ports</id>
-                <username>${env.GITHUB_ACTOR}</username>
-                <password>${env.GITHUB_TOKEN}</password>
+                <username>${GITHUB_ACTOR}</username>
+                <password>${PACKAGES_TOKEN}</password>
               </server>
               <server>
                 <id>github-festival-tap-api-contract</id>
-                <username>${env.GITHUB_ACTOR}</username>
-                <password>${env.GITHUB_TOKEN}</password>
+                <username>${GITHUB_ACTOR}</username>
+                <password>${PACKAGES_TOKEN}</password>
               </server>
             </servers>
           </settings>
-          SETTINGS_EOF
+          EOF
 
-      - name: Verify build, enforcer rules, and JPMS modules
-        env:
-          GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
+      # 1. Verify compilation, JPMS modules, enforcer rules, and TCK tests on PRs and pushes to main
+      - name: Verify ingress build
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         run: mvn -B -U -s "${MAVEN_SETTINGS}" clean verify
+
+      # 2. Publish ingress-jdk (with tests jar) and ingress-aws to GitHub Packages on push to main
+      - name: Publish ingress to GitHub Packages
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: mvn -B -s "${MAVEN_SETTINGS}" deploy -Dmaven.deploy.skip=false -DskipTests
