@@ -150,6 +150,10 @@ public final class JsonCodec {
                 + ",\"closed_at\":" + formatOffsetDateTime(line.closedAt())
                 + ",\"flow_volume\":" + formatDouble(line.flowVolume())
                 + ",\"total_spent\":" + formatDouble(line.totalSpent())
+                // US-09 Calculation Fields
+                + ",\"volume_dispensed\":" + formatDouble(line.volumeDispensed())
+                + ",\"beer_price\":" + formatDouble(line.beerPrice())
+                + ",\"total_price\":" + formatDouble(line.totalPrice())
                 + "}";
     }
 

@@ -21,7 +21,6 @@ import com.festivaltap.contract.dto.ApiUsageLine;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -59,11 +58,9 @@ import java.util.UUID;
  *       {@code 204} with no body.</li>
  *   <li><strong>Fetch Spending ({@code GET /api/v1/dispenser/{id}/spending}):</strong> Wraps
  *       {@code {id}} in {@link FetchUsageReportCommand}, reads {@link TapUsageReportDto} and its
- *       {@link PourSessionDto} entries, computes per-session spend from elapsed seconds
- *       (using {@code closedAt} or {@code snapshotAt} for open sessions), {@code tapFlowVolume},
- *       and {@code beerPrice}, maps each session to an {@link ApiUsageLine} with UTC
- *       {@link OffsetDateTime} bounds, sums line spend into {@link ApiSpendingResponse#amount()},
- *       and returns HTTP {@code 200}.</li>
+ *       {@link PourSessionDto} entries, maps each pre-calculated session metric to an
+ *       {@link ApiUsageLine} with UTC {@link OffsetDateTime} bounds, sums line
+ *       {@code totalPrice} into {@link ApiSpendingResponse#amount()}, and returns HTTP {@code 200}.</li>
  *   <li><strong>Errors ({@link FestivalException} &amp; Parse/Routing Errors):</strong> Maps
  *       {@link PortErrorCategory} to HTTP status codes ({@code INVALID_INPUT} &rarr; {@code 400},
  *       {@code NOT_FOUND} &rarr; {@code 404}, {@code CONFLICT} &rarr; {@code 409},
@@ -85,43 +82,6 @@ import java.util.UUID;
  *       {@link HttpResponse#json(int, String)} and {@link HttpResponse#noContent()}
  *       factories.</li>
  * </ul>
- *
- * <h2>Usage Examples</h2>
- * <pre>{@code
- * TapHttpDispatcher dispatcher = new TapHttpDispatcher(
- *         createTapUseCase,
- *         listTapsUseCase,
- *         tapEventUseCase,
- *         usageReportUseCase
- * );
- *
- * // 1. Create a dispenser
- * TapHttpDispatcher.HttpResponse created = dispatcher.dispatch(
- *         new TapHttpDispatcher.HttpRequest(
- *                 "POST",
- *                 "/api/v1/dispenser",
- *                 "{\"flow_volume\":0.5}"
- *         )
- * );
- *
- * // 2. Transition tap state to open (returns 204 No Content)
- * TapHttpDispatcher.HttpResponse opened = dispatcher.dispatch(
- *         new TapHttpDispatcher.HttpRequest(
- *                 "PUT",
- *                 "/api/v1/dispenser/tap-1/status",
- *                 "{\"status\":\"open\",\"updated_at\":\"2026-12-02T09:00:00Z\"}"
- *         )
- * );
- *
- * // 3. Fetch spending summary
- * TapHttpDispatcher.HttpResponse spending = dispatcher.dispatch(
- *         new TapHttpDispatcher.HttpRequest(
- *                 "GET",
- *                 "/api/v1/dispenser/tap-1/spending",
- *                 null
- *         )
- * );
- * }</pre>
  *
  * @see JsonCodec
  * @see CreateTapCommand
@@ -264,27 +224,28 @@ public final class TapHttpDispatcher {
 
     private static ApiSpendingResponse toApiSpendingResponse(TapUsageReportDto report) {
         List<PourSessionDto> sessions = report.pourSessionList() == null ? List.of() : report.pourSessionList();
-        Instant snapshotAt = report.snapshotAt() == null ? Instant.now() : report.snapshotAt();
         double totalAmount = 0.0;
 
         List<ApiUsageLine> lines = sessions.stream()
                 .map(s -> {
-                    Instant opened = s.openedAt();
-                    Instant closed = s.closedAt();
-                    Instant effectiveEnd = closed != null ? closed : snapshotAt;
-                    long seconds = (opened != null && effectiveEnd.isAfter(opened))
-                            ? Duration.between(opened, effectiveEnd).getSeconds()
-                            : 0L;
-                    double sessionSpent = seconds * s.tapFlowVolume() * s.beerPrice();
-                    OffsetDateTime openedAt = opened == null ? null : opened.atOffset(ZoneOffset.UTC);
-                    OffsetDateTime closedAt = closed == null ? null : closed.atOffset(ZoneOffset.UTC);
-                    return new ApiUsageLine(openedAt, closedAt, s.tapFlowVolume(), sessionSpent);
+                    OffsetDateTime openedAt = s.openedAt() == null ? null : s.openedAt().atOffset(ZoneOffset.UTC);
+                    OffsetDateTime closedAt = s.closedAt() == null ? null : s.closedAt().atOffset(ZoneOffset.UTC);
+
+                    return new ApiUsageLine(
+                            openedAt,
+                            closedAt,
+                            s.tapFlowVolume(),
+                            s.totalSpent(),
+                            s.volumeDispensed(),
+                            s.beerPrice(),
+                            s.totalPrice()
+                    );
                 })
                 .toList();
 
         for (ApiUsageLine line : lines) {
-            if (line.totalSpent() != null) {
-                totalAmount += line.totalSpent();
+            if (line.totalPrice() != null) {
+                totalAmount += line.totalPrice();
             }
         }
         return new ApiSpendingResponse(totalAmount, lines);

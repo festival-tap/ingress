@@ -7,7 +7,7 @@
 
     <groupId>com.festivaltap</groupId>
     <artifactId>ingress</artifactId>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
     <packaging>pom</packaging>
 
     <name>Festival Tap - Ingress</name>
@@ -24,9 +24,9 @@
         <maven.compiler.release>24</maven.compiler.release>
         <junit.jupiter.version>5.11.4</junit.jupiter.version>
         <assertj.version>3.27.3</assertj.version>
-        <festivaltap.ports.version>1.0.0</festivaltap.ports.version>
-        <festivaltap.api-contract.version>1.0.0</festivaltap.api-contract.version>
-        <festivaltap.ingress.version>1.0.0</festivaltap.ingress.version>
+        <festivaltap.ports.version>1.1.0</festivaltap.ports.version>
+        <festivaltap.api-contract.version>1.1.0</festivaltap.api-contract.version>
+        <festivaltap.ingress.version>1.1.0</festivaltap.ingress.version>
         <aws.lambda.core.version>1.2.3</aws.lambda.core.version>
         <aws.lambda.events.version>3.15.0</aws.lambda.events.version>
         <maven.deploy.skip>true</maven.deploy.skip>

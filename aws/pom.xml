@@ -7,11 +7,11 @@
     <parent>
         <groupId>com.festivaltap</groupId>
         <artifactId>ingress</artifactId>
-        <version>1.0.0</version>
+        <version>1.1.0</version>
     </parent>
 
     <artifactId>ingress-aws</artifactId>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
     <packaging>jar</packaging>
 
     <name>Festival Tap - Ingress AWS</name>
@@ -70,7 +70,7 @@
                     <fork>true</fork>
                     <compilerArgs>
                         <arg>--patch-module</arg>
-                        <arg>com.festivaltap.ingress.jdk=${project.parent.basedir}/jdk/target/ingress-jdk-1.0.0-tests.jar</arg>
+                        <arg>com.festivaltap.ingress.jdk=${project.parent.basedir}/jdk/target/ingress-jdk-1.1.0-tests.jar</arg>
                         <arg>--add-reads</arg>
                         <arg>com.festivaltap.ingress.aws=com.festivaltap.ingress.jdk</arg>
                         <arg>--add-exports</arg>
@@ -83,7 +83,7 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <argLine>--patch-module com.festivaltap.ingress.jdk=${project.parent.basedir}/jdk/target/ingress-jdk-1.0.0-tests.jar --add-reads com.festivaltap.ingress.aws=com.festivaltap.ingress.jdk --add-exports com.festivaltap.ingress.jdk/com.festival.tap.ingress.aws.contract=com.festivaltap.ingress.aws</argLine>
+                    <argLine>--patch-module com.festivaltap.ingress.jdk=${project.parent.basedir}/jdk/target/ingress-jdk-1.1.0-tests.jar --add-reads com.festivaltap.ingress.aws=com.festivaltap.ingress.jdk --add-exports com.festivaltap.ingress.jdk/com.festival.tap.ingress.aws.contract=com.festivaltap.ingress.aws</argLine>
                 </configuration>
             </plugin>
 

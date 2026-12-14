@@ -7,11 +7,11 @@
     <parent>
         <groupId>com.festivaltap</groupId>
         <artifactId>ingress</artifactId>
-        <version>1.0.0</version>
+        <version>1.1.0</version>
     </parent>
 
     <artifactId>ingress-jdk</artifactId>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
     <packaging>jar</packaging>
 
     <name>Festival Tap - Ingress JDK</name>

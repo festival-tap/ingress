@@ -13,6 +13,7 @@ import com.festival.tap.core.ports.in.TapEventIngressUseCase;
 import com.festival.tap.core.ports.in.TapListUseCase;
 import com.festival.tap.core.ports.in.TapUsageReportFetchingUseCase;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -101,13 +102,24 @@ public final class InMemoryIngressFixture {
                 if (!current.open()) {
                     throw new TapConflictException("Tap already closed: " + current.id(), "TAP_ALREADY_CLOSED");
                 }
+
+                // US-09 Math Calculation
+                double beerPrice = 12.25;
+                double durationSeconds = Duration.between(current.openedAt(), command.occurredAt()).toMillis() / 1000.0;
+                double volumeDispensed = durationSeconds * current.flowVolume();
+                double totalSpent = volumeDispensed;
+                double totalPrice = totalSpent * beerPrice;
+
                 List<PourSessionDto> updatedSessions = new ArrayList<>(current.sessions());
                 updatedSessions.add(new PourSessionDto(
                         current.id(),
                         current.flowVolume(),
                         current.openedAt(),
                         command.occurredAt(),
-                        12.25
+                        beerPrice,
+                        volumeDispensed,
+                        totalSpent,
+                        totalPrice
                 ));
                 taps.put(current.id(), new TapRecord(
                         current.id(),
@@ -135,12 +147,22 @@ public final class InMemoryIngressFixture {
             Instant snapshotAt = Instant.parse("2026-12-02T10:00:00Z");
             List<PourSessionDto> allSessions = new ArrayList<>(current.sessions());
             if (current.open()) {
+                // US-09 Math Calculation for open session
+                double beerPrice = 12.25;
+                double durationSeconds = Duration.between(current.openedAt(), snapshotAt).toMillis() / 1000.0;
+                double volumeDispensed = durationSeconds * current.flowVolume();
+                double totalSpent = volumeDispensed;
+                double totalPrice = totalSpent * beerPrice;
+
                 allSessions.add(new PourSessionDto(
                         current.id(),
                         current.flowVolume(),
                         current.openedAt(),
                         null,
-                        12.25
+                        beerPrice,
+                        volumeDispensed,
+                        totalSpent,
+                        totalPrice
                 ));
             }
             return new TapUsageReportDto(UUID.randomUUID(), snapshotAt, current.id(), allSessions);

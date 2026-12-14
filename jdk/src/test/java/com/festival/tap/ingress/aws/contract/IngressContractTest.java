@@ -161,9 +161,9 @@ public abstract class IngressContractTest {
      *
      * <p><strong>What is tested:</strong> Both status updates respond with HTTP
      * {@code 204} and an empty body, and the spending report responds with HTTP
-     * {@code 200}, reporting {@code 61.25} ({@code 10s * 0.5 L/s * 12.25}) for both
-     * the total {@code amount} and the usage line's {@code total_spent}, along with
-     * {@code flow_volume: 0.5} inside {@code usages}.</p>
+     * {@code 200}, correctly calculating the US-09 metrics: {@code volume_dispensed}
+     * ({@code 5.0}), {@code total_spent} ({@code 5.0}), and {@code total_price}
+     * ({@code 61.25}) based on the {@code beer_price} of {@code 12.25}.</p>
      */
     @Test
     void updatesStatusWith204AndComputesSpendingReportWith200() {
@@ -186,12 +186,18 @@ public abstract class IngressContractTest {
 
         WireResponse spending = sendRequest("GET", "/api/v1/dispenser/tap-1/spending", null);
         assertThat(spending.statusCode()).isEqualTo(200);
-        // 10s * 0.5 L/s * 12.25 EUR/L = 61.25
+
+        // 10s duration * 0.5 L/s = 5.0 L volume
+        // US-09: total_spent = volume (5.0)
+        // US-09: total_price = spent * price (5.0 * 12.25 = 61.25)
         assertThat(spending.body())
                 .contains("\"amount\":61.25")
                 .contains("\"usages\":[")
                 .contains("\"flow_volume\":0.5")
-                .contains("\"total_spent\":61.25");
+                .contains("\"volume_dispensed\":5.0")
+                .contains("\"beer_price\":12.25")
+                .contains("\"total_spent\":5.0")
+                .contains("\"total_price\":61.25");
     }
 
     /**
